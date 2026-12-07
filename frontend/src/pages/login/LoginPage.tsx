@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useMutation } from '@apollo/client/react'
@@ -33,15 +33,32 @@ function validate(values: LoginFormState): FormErrors {
   return errors
 }
 
-export default function LoginPage() {
-  const [values, setValues] = useState<LoginFormState>({ email: '', password: '' })
-  const [errors, setErrors] = useState<FormErrors>({})
-  const [showPassword, setShowPassword] = useState(false)
+/**
+ * Lê credenciais pré-preenchidas do fragmento da URL (ex.: link de QR code):
+ *   /login#email=demo%40cmms.com&senha=Demo%402026
+ * O fragmento (#) nunca é enviado ao servidor, então não aparece em logs de requisição.
+ */
+function readCredentialsFromHash(hash: string): LoginFormState {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  return { email: params.get('email') ?? '', password: params.get('senha') ?? '' }
+}
 
+export default function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/dashboard'
+
+  const [values, setValues] = useState<LoginFormState>(() => readCredentialsFromHash(location.hash))
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [showPassword, setShowPassword] = useState(false)
+
+  // Remove e-mail e senha da barra de endereço (e da entrada do histórico) assim que forem lidos
+  useEffect(() => {
+    if (location.hash) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: location.state })
+    }
+  }, [location.hash, location.pathname, location.search, location.state, navigate])
 
   const [loginMutation, { loading }] = useMutation<LoginMutationResult, LoginMutationVariables>(LOGIN, {
     onCompleted(data) {
